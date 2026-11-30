@@ -1,20 +1,21 @@
 const DEEPGRAM_BASE = 'https://api.deepgram.com/v1';
+import { key } from './config.js';
 
 function requireKey(): string {
-  const key = process.env.DEEPGRAM_API_KEY;
-  if (!key) throw new Error('DEEPGRAM_API_KEY nao configurada no servidor.');
-  return key;
+  const k = key('deepgramApiKey');
+  if (!k) throw new Error('Chave de voz nao configurada. Va em Ajustes > API.');
+  return k;
 }
 
 export async function transcribeAudio(buffer: Buffer, mimeType: string): Promise<string> {
-  const key = requireKey();
+  const apiKey = requireKey();
   const model = process.env.DEEPGRAM_STT_MODEL || 'nova-3';
   const url = `${DEEPGRAM_BASE}/listen?model=${encodeURIComponent(model)}&language=multi&punctuate=true&smart_format=true&diarize=false`;
 
   const response = await fetch(url, {
     method: 'POST',
     headers: {
-      Authorization: `Token ${key}`,
+      Authorization: `Token ${apiKey}`,
       'Content-Type': mimeType || 'audio/webm',
     },
     body: new Uint8Array(buffer),
@@ -34,12 +35,12 @@ export async function transcribeAudio(buffer: Buffer, mimeType: string): Promise
 }
 
 export async function speakText(text: string): Promise<Buffer> {
-  const key = requireKey();
+  const apiKey = requireKey();
   const model = process.env.DEEPGRAM_TTS_MODEL || 'aura-2-thalia-en';
   const response = await fetch(`${DEEPGRAM_BASE}/speak?model=${encodeURIComponent(model)}&encoding=linear16&container=wav`, {
     method: 'POST',
     headers: {
-      Authorization: `Token ${key}`,
+      Authorization: `Token ${apiKey}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ text: text.slice(0, 5000) }),

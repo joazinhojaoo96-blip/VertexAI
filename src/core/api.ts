@@ -134,6 +134,67 @@ export async function generateFrames(prompt: string, count: number): Promise<str
 
 export type ModelInfo = { id: string; label: string; note: string };
 
+export type ApiConfigView = {
+  keys: Record<'openaiApiKey' | 'deepgramApiKey' | 'braveApiKey' | 'tavilyApiKey', boolean>;
+  llmBaseUrl: string;
+  llmModel: string;
+  imageModel: string;
+  imageSize: string;
+  freeLlmModel: string;
+  configFile: string;
+};
+
+export type ApiConfigPatch = Partial<{
+  openaiApiKey: string;
+  deepgramApiKey: string;
+  braveApiKey: string;
+  tavilyApiKey: string;
+  llmBaseUrl: string;
+  llmModel: string;
+  imageModel: string;
+  imageSize: string;
+  freeLlmModel: string;
+}>;
+
+export async function getApiConfig(): Promise<ApiConfigView> {
+  try {
+    const response = await fetch(endpoint('/api/config'));
+    if (!response.ok) throw new Error('config');
+    return await response.json();
+  } catch {
+    return {
+      keys: { openaiApiKey: false, deepgramApiKey: false, braveApiKey: false, tavilyApiKey: false },
+      llmBaseUrl: 'https://api.openai.com/v1',
+      llmModel: 'gpt-5.2',
+      imageModel: 'gpt-image-2.5-flare',
+      imageSize: '1024x1024',
+      freeLlmModel: 'openai',
+      configFile: '',
+    };
+  }
+}
+
+export async function saveApiConfig(patch: ApiConfigPatch): Promise<ApiConfigView> {
+  const response = await fetch(endpoint('/api/config'), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+  const json = await response.json();
+  if (!response.ok) throw new Error(json.error || 'Falha ao salvar API');
+  return json.config;
+}
+
+export async function testApiConfig(which: 'openai' | 'deepgram' | 'brave' | 'tavily'): Promise<{ ok: boolean; status?: number; error?: string }> {
+  const response = await fetch(endpoint('/api/config/test'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ which }),
+  });
+  return await response.json();
+}
+
+
 export async function listModels(): Promise<{ models: ModelInfo[]; engine: string }> {
   try {
     const response = await fetch(endpoint('/api/models'));

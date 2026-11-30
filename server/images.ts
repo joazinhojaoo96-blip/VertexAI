@@ -1,3 +1,5 @@
+import { key, setting } from './config.js';
+
 export type GeneratedImage = {
   dataUrl: string;
   source: string;
@@ -13,15 +15,15 @@ function sizeToPixels(size: string): { width: number; height: number } {
 }
 
 async function openaiImage(prompt: string, size: string): Promise<GeneratedImage | null> {
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) return null;
+  const apiKey = key('openaiApiKey');
+  if (!apiKey) return null;
 
-  const model = process.env.VERTEX_IMAGE_MODEL || 'gpt-image-2.5-flare';
-  const response = await fetch(`${process.env.VERTEX_LLM_BASE_URL || 'https://api.openai.com/v1'}/images/generations`, {
+  const model = setting('imageModel');
+  const response = await fetch(`${setting('llmBaseUrl').replace(/\/$/, '')}/images/generations`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${key}`,
+      Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
       model,
@@ -62,7 +64,7 @@ async function pollinationsImage(prompt: string, size: string, seed: number): Pr
 
 export async function generateImage(
   prompt: string,
-  size = process.env.VERTEX_IMAGE_SIZE || '1024x1024',
+  size = setting('imageSize'),
   seed = Date.now() % 100000,
 ): Promise<GeneratedImage> {
   const safePrompt = prompt.trim().slice(0, 32000);

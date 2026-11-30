@@ -4,10 +4,15 @@ import {
   API_BASE,
   generateFrames,
   generateImage,
+  getApiConfig,
   listModels,
+  saveApiConfig,
   speak,
   streamChat,
+  testApiConfig,
   transcribe,
+  type ApiConfigPatch,
+  type ApiConfigView,
   type ModelInfo,
 } from './core/api';
 import { defaultSettings, type Attachment, type Message, type SearchSource, type VertexSettings } from './core/types';
@@ -174,6 +179,10 @@ export default function App() {
   const [frames, setFrames] = useState<string[]>([]);
   const [framesBusy, setFramesBusy] = useState(false);
   const [copiedId, setCopiedId] = useState('');
+  const [apiConfig, setApiConfig] = useState<ApiConfigView | null>(null);
+  const [apiDraft, setApiDraft] = useState<ApiConfigPatch>({});
+  const [apiSaving, setApiSaving] = useState(false);
+  const [apiOpen, setApiOpen] = useState(true);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -206,6 +215,9 @@ export default function App() {
     const timer = window.setTimeout(() => setToast(''), 3000);
     return () => window.clearTimeout(timer);
   }, [toast]);
+  useEffect(() => {
+    void getApiConfig().then(setApiConfig);
+  }, []);
   useEffect(() => {
     void listModels().then((result) => {
       setModels(result.models);
@@ -251,6 +263,46 @@ export default function App() {
   const patchSettings = useCallback((patch: Partial<VertexSettings>) => {
     setSettings((current) => ({ ...current, ...patch }));
   }, []);
+
+  const saveApi = useCallback(async () => {
+    const patch = Object.fromEntries(
+      Object.entries(apiDraft).filter(([, value]) => typeof value === 'string' && value.trim()),
+    ) as ApiConfigPatch;
+    if (!Object.keys(patch).length) {
+      notify('Nada para salvar.');
+      return;
+    }
+    setApiSaving(true);
+    try {
+      const next = await saveApiConfig(patch);
+      setApiConfig(next);
+      setApiDraft({});
+      const modelResult = await listModels();
+      setModels(modelResult.models);
+      setModel((current) => modelResult.models.some((item) => item.id === current) ? current : modelResult.models[0]?.id ?? 'openai');
+      notify('API salva no servidor.');
+      await haptic();
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Falha ao salvar API');
+    } finally {
+      setApiSaving(false);
+    }
+  }, [apiDraft, haptic, notify]);
+
+  const testApi = useCallback(async (which: 'openai' | 'deepgram' | 'brave' | 'tavily') => {
+    notify('Testando API...');
+    const result = await testApiConfig(which);
+    notify(result.ok ? `${which}: OK (${result.status})` : `${which}: falha${result.status ? ` (${result.status})` : ''}`);
+  }, [notify]);
+
+  const clearApi = useCallback(async (field: keyof ApiConfigPatch) => {
+    try {
+      setApiConfig(await saveApiConfig({ [field]: '__clear__' } as ApiConfigPatch));
+      notify('Chave removida.');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Falha ao remover chave');
+    }
+  }, [notify]);
 
   const newChat = useCallback(() => {
     const created = seedConversation();
@@ -771,6 +823,82 @@ export default function App() {
               <div className="panel-head"><Icon name="settings" size={26} /><div><h2>Personalização</h2><p>Ajuste a Vertex do seu jeito.</p></div></div>
 
               <label className="field"><span>Personalidade</span><textarea value={settings.personality} onChange={(event) => patchSettings({ personality: event.target.value })} rows={3} /></label>
+
+              <div className="api-card">
+                <button className="api-head" onClick={() => setApiOpen((value) => !value)}>
+                  <span><Icon name="bolt" size={18} /> Adicionar API</span>
+                  <small>{apiOpen ? 'fechar' : 'abrir'}</small>
+                </button>
+                {apiOpen && (
+                  <div className="api-body">
+                    <p className="api-hint">Cole as chaves aqui. Elas ficam no servidor, nunca dentro do app.</p>
+
+                    <div className="api-status">
+                      {([
+                        ['openaiApiKey', 'Modelo'],
+                        ['deepgramApiKey', 'Voz'],
+                        ['braveApiKey', 'Brave'],
+                        ['tavilyApiKey', 'Tavily'],
+                      ] as const).map(([field, label]) => (
+                        <span key={field} className={apiConfig?.keys[field] ? 'on' : ''}>
+                          {label}: {apiConfig?.keys[field] ? 'pronta' : 'não configurada'}
+                          {apiConfig?.keys[field] && (
+                            <button onClick={() => void clearApi(field)} title="Remover chave">remover</button>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+
+                    <div className="api-fields">
+                      {([
+                        ['openaiApiKey', 'API do modelo (OpenAI-compatible)', 'sk-...'],
+                        ['deepgramApiKey', 'API de voz (Deepgram)', '32+ caracteres'],
+                        ['braveApiKey', 'API de busca Brave', 'opcional'],
+                        ['tavilyApiKey', 'API de busca Tavily', 'opcional'],
+                        ['llmBaseUrl', 'URL base do modelo', 'https://api.openai.com/v1'],
+                        ['llmModel', 'Modelo principal', 'gpt-5.2'],
+                        ['imageModel', 'Modelo de imagem', 'gpt-image-2.5-flare'],
+                        ['imageSize', 'Tamanho da imagem', '1024x1024'],
+                        ['freeLlmModel', 'Modelo integrado', 'openai'],
+                      ] as [keyof ApiConfigPatch, string, string][]).map(([field, label, placeholder]) => (
+                        <label className="field" key={field}>
+                          <span>{label}</span>
+                          <input
+                            type="text"
+                            value={apiDraft[field] ?? ''}
+                            onChange={(event) => setApiDraft((current) => ({ ...current, [field]: event.target.value }))}
+                            placeholder={placeholder}
+                            autoComplete="off"
+                          />
+                        </label>
+                      ))}
+                    </div>
+
+                    <div className="api-actions">
+                      <button className="primary-btn" onClick={() => void saveApi()} disabled={apiSaving}>
+                        <Icon name="check" size={16} /> {apiSaving ? 'Salvando...' : 'Salvar API'}
+                      </button>
+                      <button className="ghost-btn" onClick={() => setApiDraft({})}>Limpar campos</button>
+                    </div>
+
+                    <div className="api-tests">
+                      <strong>Testar conexão</strong>
+                      <div>
+                        {([
+                          ['openai', 'Modelo'],
+                          ['deepgram', 'Voz'],
+                          ['brave', 'Brave'],
+                          ['tavily', 'Tavily'],
+                        ] as const).map(([which, label]) => (
+                          <button key={which} onClick={() => void testApi(which)}>{label}</button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {apiConfig && <small className="api-file">Arquivo: {apiConfig.configFile}</small>}
+                  </div>
+                )}
+              </div>
 
               <div className="setting-block"><span>Cor de destaque</span>
                 <div className="swatches">

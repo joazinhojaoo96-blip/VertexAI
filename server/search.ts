@@ -1,3 +1,5 @@
+import { key } from './config.js';
+
 export type SearchResult = {
   title: string;
   url: string;
@@ -18,15 +20,15 @@ function clean(value: string): string {
 }
 
 async function brave(query: string): Promise<SearchResult[]> {
-  const key = process.env.BRAVE_SEARCH_API_KEY;
-  if (!key) return [];
+  const apiKey = key('braveApiKey');
+  if (!apiKey) return [];
 
   const response = await fetch(
     `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=6`,
     {
       headers: {
         Accept: 'application/json',
-        'X-Subscription-Token': key,
+        'X-Subscription-Token': apiKey,
       },
     },
   );
@@ -42,14 +44,14 @@ async function brave(query: string): Promise<SearchResult[]> {
 }
 
 async function tavily(query: string): Promise<SearchResult[]> {
-  const key = process.env.TAVILY_API_KEY;
-  if (!key) return [];
+  const apiKey = key('tavilyApiKey');
+  if (!apiKey) return [];
 
   const response = await fetch('https://api.tavily.com/search', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      api_key: key,
+      api_key: apiKey,
       query,
       search_depth: 'basic',
       max_results: 6,

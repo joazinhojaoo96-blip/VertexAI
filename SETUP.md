@@ -24,6 +24,11 @@ DEEPGRAM_API_KEY=COLOQUE_SUA_CHAVE_DEEPGRAM_FUNCIONAL
 pela sua chave funcional. O `.env` nunca vai para o app; so o servidor le.
 A chave Deepgram ja foi configurada nos dois projetos nesta montagem.
 
+Voce tambem pode adicionar ou trocar qualquer API dentro do app:
+**Ajustes > Adicionar API**. As chaves sao salvas pelo servidor em
+`data/vertex-config.json` (fora do bundle), nao aparecem no chat e podem ser
+testadas com um toque. Nao e preciso recompilar.
+
 O chat nao depende de chave OpenAI: a Vertex usa um modelo integrado por
 padrao. Se quiser o modelo principal, preencha `OPENAI_API_KEY`.
 

@@ -4,6 +4,7 @@ import express, { type Request, type Response as ExpressResponse } from 'express
 import multer from 'multer';
 import path from 'node:path';
 import { buildSystemPrompt } from './prompt.js';
+import { key, maskedConfig, saveConfig, setting } from './config.js';
 import { speakText, transcribeAudio } from './deepgram.js';
 import { generateFrames, generateImage } from './images.js';
 import { formatSearchResults, webSearch } from './search.js';
@@ -31,18 +32,18 @@ function sse(res: ExpressResponse, event: string, data: unknown): void {
 }
 
 function llmBase(): string {
-  return (process.env.VERTEX_LLM_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
+  return setting('llmBaseUrl').replace(/\/$/, '');
 }
 
 async function callLLM(payload: Record<string, unknown>, stream = false): Promise<Response> {
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) throw new Error('Modelo de linguagem nao configurado. Defina OPENAI_API_KEY no servidor.');
+  const apiKey = key('openaiApiKey');
+  if (!apiKey) throw new Error('Modelo de linguagem nao configurado. Adicione a chave em Ajustes > API.');
 
   const response = await fetch(`${llmBase()}/chat/completions`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${key}`,
+      Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({ ...payload, stream }),
   });
@@ -83,7 +84,6 @@ async function parseUpstreamStream(response: Response, onDelta: (text: string) =
 }
 
 const FREE_LLM_URL = 'https://text.pollinations.ai/openai';
-const FREE_LLM_MODEL = process.env.VERTEX_FREE_LLM_MODEL || 'openai';
 
 type FreeChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
 
@@ -91,7 +91,7 @@ async function freeLLM(messages: FreeChatMessage[]): Promise<string> {
   const response = await fetch(FREE_LLM_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: FREE_LLM_MODEL, messages, stream: false }),
+    body: JSON.stringify({ model: setting('freeLlmModel'), messages, stream: false }),
   });
   if (!response.ok) {
     const detail = await response.text();
@@ -134,7 +134,7 @@ async function fallbackChat(
   if (IMAGE_INTENT.test(question)) {
     sse(res, 'status', { text: 'Vertex está criando imagem' });
     try {
-      const image = await generateImage(question, process.env.VERTEX_IMAGE_SIZE || '1024x1024');
+      const image = await generateImage(question, setting('imageSize'));
       collectedImages.push(image.dataUrl);
       sse(res, 'images', { images: [image.dataUrl] });
     } catch (error) {
@@ -162,8 +162,8 @@ app.get('/api/health', (_req, res) => {
     ok: true,
     name: 'Vertex',
     creator: 'Nexo',
-    voice: Boolean(process.env.DEEPGRAM_API_KEY),
-    languageModel: Boolean(process.env.OPENAI_API_KEY),
+    voice: Boolean(key('deepgramApiKey')),
+    languageModel: Boolean(key('openaiApiKey')),
     freeLanguageModel: true,
     webSearch: true,
     images: true,
@@ -173,16 +173,64 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.get('/api/models', (_req, res) => {
-  const key = Boolean(process.env.OPENAI_API_KEY);
+  const apiKey = key('openaiApiKey');
   res.json({
-    models: key
+    models: apiKey
       ? [
-          { id: process.env.VERTEX_LLM_MODEL || 'gpt-5.2', label: 'Vertex Pro', note: 'modelo principal' },
+          { id: setting('llmModel'), label: 'Vertex Pro', note: 'modelo principal' },
           { id: 'vertex-lite', label: 'Vertex Rápida', note: 'respostas curtas' },
         ]
       : [{ id: 'openai', label: 'Vertex', note: 'modelo integrado' }],
-    engine: key ? 'api' : 'integrado',
+    engine: apiKey ? 'api' : 'integrado',
   });
+});
+
+app.get('/api/config', (_req, res) => {
+  res.json(maskedConfig());
+});
+
+app.put('/api/config', (req, res) => {
+  try {
+    const saved = saveConfig(req.body ?? {});
+    res.json({ ok: true, config: maskedConfig(), savedFields: Object.keys(saved).filter((field) => saved[field as keyof typeof saved]) });
+  } catch (error) {
+    res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+  }
+});
+
+app.post('/api/config/test', async (req, res) => {
+  const which = String(req.body?.which ?? 'openai');
+  try {
+    if (which === 'deepgram') {
+      const response = await fetch('https://api.deepgram.com/v1/projects', {
+        headers: { Authorization: `Token ${key('deepgramApiKey')}` },
+      });
+      res.json({ ok: response.ok, status: response.status });
+      return;
+    }
+    if (which === 'brave') {
+      const response = await fetch('https://api.search.brave.com/res/v1/web/search?q=vertex', {
+        headers: { Accept: 'application/json', 'X-Subscription-Token': key('braveApiKey') },
+      });
+      res.json({ ok: response.ok, status: response.status });
+      return;
+    }
+    if (which === 'tavily') {
+      const response = await fetch('https://api.tavily.com/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ api_key: key('tavilyApiKey'), query: 'vertex', max_results: 1 }),
+      });
+      res.json({ ok: response.ok, status: response.status });
+      return;
+    }
+    const response = await fetch(`${llmBase()}/models`, {
+      headers: { Authorization: `Bearer ${key('openaiApiKey')}` },
+    });
+    res.json({ ok: response.ok, status: response.status });
+  } catch (error) {
+    res.json({ ok: false, error: error instanceof Error ? error.message : String(error) });
+  }
 });
 
 app.get('/api/skills', (_req, res) => {
@@ -210,11 +258,11 @@ app.post('/api/chat', async (req: Request, res: ExpressResponse) => {
   ];
 
   const tools: ToolDefinition[] = fullAccess ? [...baseTools, ...fullAccessTools] : baseTools;
-  const model = process.env.VERTEX_LLM_MODEL || 'gpt-5.2';
+  const model = setting('llmModel');
   const collectedImages: string[] = [];
 
   try {
-    if (!process.env.OPENAI_API_KEY) {
+    if (!key('openaiApiKey')) {
       await fallbackChat(res, incoming, personality, fullAccess, collectedImages);
       return;
     }
@@ -329,7 +377,7 @@ app.post('/api/search', async (req, res) => {
 app.post('/api/image', async (req, res) => {
   try {
     const prompt = String(req.body?.prompt ?? '').trim();
-    const size = String(req.body?.size || process.env.VERTEX_IMAGE_SIZE || '1024x1024');
+    const size = String(req.body?.size || setting('imageSize'));
     const image = await generateImage(prompt, size);
     res.json(image);
   } catch (error) {

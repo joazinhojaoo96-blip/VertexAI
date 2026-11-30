@@ -22,6 +22,13 @@ personalização completa.
 - `TRAINING.md` — comportamento e identidade da Vertex
 - `SETUP.md` — passo a passo de chave, servidor, compilação e instalação
 
+## Adicionar API
+
+Em **Ajustes > Adicionar API** você cola ou troca qualquer chave sem
+recompilar: modelo, voz Deepgram, Brave, Tavily, URL base, modelos e tamanho de
+imagem. O servidor salva em `data/vertex-config.json`, fora do bundle, e tem
+botão de teste para cada API.
+
 ## Configurar
 
 ```powershell
