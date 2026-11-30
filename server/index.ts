@@ -109,8 +109,7 @@ async function streamChunks(text: string, onDelta: (text: string) => void): Prom
   }
 }
 
-const IMAGE_INTENT = /(imagem|desenhe|ilustra|foto|retrato|logo|banner|crie uma cena|draw|image)/i;
-const SEARCH_INTENT = /(pesquis|noticia|hoje|atual|pre[cç]o|quanto custa|quem e|ultim|recente)/i;
+const PREFIX = /^\s*(pesquise e responda:|pesquise:|pergunte:)\s*/i;
 
 async function fallbackChat(
   res: ExpressResponse,
@@ -119,27 +118,14 @@ async function fallbackChat(
   fullAccess: boolean,
   collectedImages: string[],
 ): Promise<void> {
-  const question = incoming.at(-1)?.content ?? '';
+  const question = (incoming.at(-1)?.content ?? '').replace(PREFIX, '');
   let context = '';
 
-  if (SEARCH_INTENT.test(question)) {
-    sse(res, 'status', { text: 'Vertex está pesquisando na web' });
-    const results = await webSearch(question);
-    if (results.length) {
-      context = `\n\nRESULTADOS DA WEB (use e cite com titulo e URL):\n${formatSearchResults(results, question)}`;
-      sse(res, 'tool', { name: 'web_search', meta: { results } });
-    }
-  }
-
-  if (IMAGE_INTENT.test(question)) {
-    sse(res, 'status', { text: 'Vertex está criando imagem' });
-    try {
-      const image = await generateImage(question, setting('imageSize'));
-      collectedImages.push(image.dataUrl);
-      sse(res, 'images', { images: [image.dataUrl] });
-    } catch (error) {
-      sse(res, 'status', { text: 'Image indisponível no momento' });
-    }
+  sse(res, 'status', { text: 'Vertex está pesquisando na web' });
+  const results = await webSearch(question);
+  if (results.length) {
+    context = `\n\nRESULTADOS DA WEB (use e cite com titulo e URL):\n${formatSearchResults(results, question)}`;
+    sse(res, 'tool', { name: 'web_search', meta: { results } });
   }
 
   sse(res, 'status', { text: 'Vertex está pensando' });
@@ -166,7 +152,7 @@ app.get('/api/health', (_req, res) => {
     languageModel: Boolean(key('openaiApiKey')),
     freeLanguageModel: true,
     webSearch: true,
-    images: true,
+    images: false,
     fullAccess: true,
     skills: SKILLS.length,
   });

@@ -2,8 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { ImpactStyle } from '@capacitor/haptics';
 import {
   API_BASE,
-  generateFrames,
-  generateImage,
   getApiConfig,
   listModels,
   saveApiConfig,
@@ -15,9 +13,9 @@ import {
   type ApiConfigView,
   type ModelInfo,
 } from './core/api';
-import { defaultSettings, type Attachment, type Message, type SearchSource, type VertexSettings } from './core/types';
+import { defaultSettings, type Message, type SearchSource, type VertexSettings } from './core/types';
 
-type Panel = 'chat' | 'frames' | 'voice' | 'settings';
+type Panel = 'chat' | 'settings';
 
 type Conversation = {
   id: string;
@@ -27,8 +25,8 @@ type Conversation = {
   temp?: boolean;
 };
 
-const STORAGE_CONVERSATIONS = 'vertex.conversations.v2';
-const STORAGE_ACTIVE = 'vertex.active.v2';
+const STORAGE_CONVERSATIONS = 'vertex.conversations.v3';
+const STORAGE_ACTIVE = 'vertex.active.v3';
 const STORAGE_SETTINGS = 'vertex.settings.v1';
 
 const uid = (): string => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -101,10 +99,14 @@ function renderRich(text: string): ReactNode[] {
   return out;
 }
 
-function Icon({ name, size = 20 }: { name: 'chat' | 'frames' | 'voice' | 'settings' | 'send' | 'mic' | 'stop' | 'spark' | 'search' | 'shield' | 'bolt' | 'plus' | 'copy' | 'edit' | 'trash' | 'image' | 'paperclip' | 'check' | 'menu' | 'refresh' | 'side'; size?: number }) {
-  const paths: Record<string, ReactNode> = {
+type IconName =
+  | 'chat' | 'voice' | 'settings' | 'send' | 'mic' | 'stop' | 'spark' | 'search'
+  | 'shield' | 'bolt' | 'plus' | 'copy' | 'edit' | 'trash' | 'check' | 'menu'
+  | 'refresh' | 'side';
+
+function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
+  const paths: Record<IconName, ReactNode> = {
     chat: <path d="M4 5.5h16v11H9l-5 4v-15Z" />,
-    frames: <><rect x="3" y="5" width="8" height="6" rx="1.5" /><rect x="13" y="5" width="8" height="6" rx="1.5" /><rect x="3" y="13" width="8" height="6" rx="1.5" /><rect x="13" y="13" width="8" height="6" rx="1.5" /></>,
     voice: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8" /></>,
     settings: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2" /></>,
     send: <path d="M4 12 20 4l-5 16-4-6-7-2Z" />,
@@ -118,8 +120,6 @@ function Icon({ name, size = 20 }: { name: 'chat' | 'frames' | 'voice' | 'settin
     copy: <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></>,
     edit: <><path d="m4 20 4.5-1 10-10a2 2 0 0 0-3-3l-10 10L4 20Z" /><path d="m14 6 4 4" /></>,
     trash: <><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></>,
-    image: <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9" r="1.5" /><path d="m4 18 5-5 4 4 3-3 4 4" /></>,
-    paperclip: <path d="M20 11.5 12 19.5a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L10 17a2 2 0 0 1-3-3l8-8" />,
     check: <path d="m5 12 4 4L19 6" />,
     menu: <path d="M4 7h16M4 12h16M4 17h16" />,
     refresh: <><path d="M20 11a8 8 0 1 0-2 6" /><path d="M20 5v6h-6" /></>,
@@ -172,13 +172,7 @@ export default function App() {
   const [modelMenu, setModelMenu] = useState(false);
   const [models, setModels] = useState<ModelInfo[]>([{ id: 'openai', label: 'Vertex', note: 'modelo integrado' }]);
   const [model, setModel] = useState('openai');
-  const [webMode, setWebMode] = useState(false);
-  const [imageMode, setImageMode] = useState(false);
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [framePrompt, setFramePrompt] = useState('Uma cidade flutuante ao amanhecer, estilo cinematográfico');
-  const [frameCount, setFrameCount] = useState(4);
-  const [frames, setFrames] = useState<string[]>([]);
-  const [framesBusy, setFramesBusy] = useState(false);
+  const [webMode, setWebMode] = useState(true);
   const [copiedId, setCopiedId] = useState('');
   const [editingId, setEditingId] = useState('');
   const [renameId, setRenameId] = useState('');
@@ -191,11 +185,11 @@ export default function App() {
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const spokenRef = useRef('');
 
   const active = useMemo(
     () => conversations.find((item) => item.id === activeId) ?? conversations[0] ?? seedConversation(),
@@ -285,7 +279,7 @@ export default function App() {
       setApiDraft({});
       const modelResult = await listModels();
       setModels(modelResult.models);
-      setModel((current) => modelResult.models.some((item) => item.id === current) ? current : modelResult.models[0]?.id ?? 'openai');
+      setModel((current) => (modelResult.models.some((item) => item.id === current) ? current : modelResult.models[0]?.id ?? 'openai'));
       notify('API salva no servidor.');
       await haptic();
     } catch (error) {
@@ -315,7 +309,6 @@ export default function App() {
     setConversations((current) => [created, ...current]);
     setActiveId(created.id);
     setInput('');
-    setAttachments([]);
     setEditingId('');
     setPanel('chat');
     setSidebarOpen(false);
@@ -339,22 +332,14 @@ export default function App() {
   const send = useCallback(
     async (rawText?: string) => {
       const base = (rawText ?? input).trim();
-      if ((!base && !attachments.length) || busy) return;
-      const prefix = `${imageMode ? 'Crie uma imagem: ' : ''}${webMode ? 'Pesquise: ' : ''}`;
-      const text = base ? `${prefix}${base}` : `${prefix}Descreva esta imagem`;
+      if (!base || busy) return;
+      const text = `${webMode ? 'Pesquise e responda: ' : ''}${base}`;
       setInput('');
-      setAttachments([]);
       setBusy(true);
       setStatus('Vertex está pensando');
       await haptic();
 
-      const userMessage: Message = {
-        id: uid(),
-        role: 'user',
-        content: base || 'Imagem anexada',
-        createdAt: Date.now(),
-        ...(attachments.length ? { attachments } : {}),
-      };
+      const userMessage: Message = { id: uid(), role: 'user', content: base, createdAt: Date.now() };
       const assistantId = uid();
       const editedIndex = editingId ? messages.findIndex((item) => item.id === editingId) : -1;
       const baseMessages = editedIndex >= 0 ? messages.slice(0, editedIndex) : messages;
@@ -369,7 +354,6 @@ export default function App() {
       setEditingId('');
 
       let answer = '';
-      let images: string[] = [];
       let sources: SearchSource[] = [];
       const controller = new AbortController();
       abortRef.current = controller;
@@ -381,21 +365,9 @@ export default function App() {
             answer += value;
             updateMessage(assistantId, { content: answer });
           },
-          onImages: (value) => {
-            images = [...images, ...value];
-            updateMessage(assistantId, {
-              attachments: [
-                ...(nextMessages.find((item) => item.id === assistantId)?.attachments ?? []),
-                ...value.map((url) => ({ type: 'image' as const, url })),
-              ],
-            });
-          },
+          onImages: () => {},
           onSources: (value) => { sources = value; },
-          onDone: (value) => {
-            if (value.length && !images.length) {
-              updateMessage(assistantId, { attachments: value.map((url) => ({ type: 'image' as const, url })) });
-            }
-          },
+          onDone: () => {},
           onError: (value) => { answer += `\n\n[Erro: ${value}]`; },
         }, controller.signal);
       } catch (error) {
@@ -410,7 +382,7 @@ export default function App() {
       setStatus('');
       void haptic();
     },
-    [attachments, active.title, busy, editingId, haptic, imageMode, input, messages, patchActive, settings, updateMessage, webMode],
+    [active.title, busy, editingId, haptic, input, messages, patchActive, settings, updateMessage, webMode],
   );
 
   const stop = useCallback(() => {
@@ -446,7 +418,6 @@ export default function App() {
 
   const editMessage = useCallback((message: Message) => {
     setInput(message.content);
-    setAttachments([]);
     setEditingId(message.id);
     inputRef.current?.focus();
   }, []);
@@ -527,68 +498,6 @@ export default function App() {
     }
   }, [notify]);
 
-  const createFrames = useCallback(async () => {
-    if (!framePrompt.trim() || framesBusy) return;
-    setFramesBusy(true);
-    setStatus('Criando frames');
-    try {
-      setFrames(await generateFrames(framePrompt, frameCount));
-      notify(`${frameCount} frames prontos.`);
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Falha nos frames');
-    } finally {
-      setFramesBusy(false);
-      setStatus('');
-    }
-  }, [frameCount, framePrompt, framesBusy, notify]);
-
-  const createSingleImage = useCallback(async () => {
-    if (!input.trim() || busy) return;
-    setBusy(true);
-    setStatus('Criando imagem');
-    try {
-      const url = await generateImage(input.trim());
-      patchActive({
-        title: active.title === 'Nova conversa' ? input.slice(0, 42) : active.title,
-        messages: [
-          ...messages,
-          { id: uid(), role: 'user', content: input.trim(), createdAt: Date.now() },
-          { id: uid(), role: 'assistant', content: 'Imagem criada.', createdAt: Date.now(), attachments: [{ type: 'image', url }] },
-        ],
-      });
-      setInput('');
-      notify('Imagem pronta.');
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Falha ao criar imagem');
-    } finally {
-      setBusy(false);
-      setStatus('');
-    }
-  }, [active.title, busy, input, messages, notify, patchActive]);
-
-  const onPickFiles = useCallback((files: FileList | null) => {
-    if (!files?.length) return;
-    Array.from(files).slice(0, 4).forEach((file) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        setAttachments((current) => [...current, { type: 'image' as const, url: String(reader.result) }].slice(0, 4));
-      };
-      reader.readAsDataURL(file);
-    });
-  }, []);
-
-  const shareImage = useCallback(async (url: string) => {
-    try {
-      const { Share } = await import('@capacitor/share');
-      await Share.share({ title: 'Imagem criada por Vertex', text: url });
-    } catch {
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `vertex-${Date.now()}.png`;
-      anchor.click();
-    }
-  }, []);
-
   const startRename = useCallback((conversation: Conversation) => {
     setRenameId(conversation.id);
     setRenameText(conversation.title);
@@ -641,7 +550,6 @@ export default function App() {
     setShowScroll(element.scrollHeight - element.scrollTop - element.clientHeight > 220);
   }, []);
 
-  const spokenRef = useRef('');
   useEffect(() => {
     if (!settings.autoSpeak) return;
     const last = messages.at(-1);
@@ -759,16 +667,16 @@ export default function App() {
                   <div className="empty-state">
                     <Logo />
                     <h1>Olá. Eu sou a Vertex.</h1>
-                    <p>Pergunte, peça uma imagem, uma pesquisa ou uma sequência de frames.</p>
+                    <p>Pergunte qualquer coisa. Eu pesquiso na web e respondo.</p>
                     <div className="suggestions">
                       {[
-                        ['Pesquise as novidades de hoje', 'search'],
-                        ['Crie uma imagem de um farol cósmico', 'image'],
-                        ['Explique o que é um kernel', 'spark'],
-                        ['Monte 4 frames de um drône no deserto', 'frames'],
-                      ].map(([label, icon]) => (
+                        'Quais as principais notícias de hoje?',
+                        'Explique o que é um kernel',
+                        'Como funciona a fotossíntese?',
+                        'Me dê ideias de projetos para iniciantes',
+                      ].map((label) => (
                         <button key={label} onClick={() => void send(label)}>
-                          <Icon name={icon as 'search'} size={16} /> {label}
+                          <Icon name="search" size={16} /> {label}
                         </button>
                       ))}
                     </div>
@@ -793,16 +701,6 @@ export default function App() {
                               </a>
                             ) : null;
                           })}
-                        </div>
-                      )}
-
-                      {message.attachments && message.attachments.length > 0 && (
-                        <div className="image-grid">
-                          {message.attachments.map((attachment, imageIndex) => (
-                            <button key={imageIndex} onClick={() => void shareImage(attachment.url)} title="Compartilhar imagem">
-                              <img src={attachment.url} alt={`Imagem ${imageIndex + 1} criada pela Vertex`} />
-                            </button>
-                          ))}
                         </div>
                       )}
 
@@ -843,19 +741,6 @@ export default function App() {
                   </div>
                 )}
                 <div className="composer">
-                  <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(event) => onPickFiles(event.target.files)} />
-                  <button className="composer-btn" onClick={() => fileRef.current?.click()} title="Anexar imagem"><Icon name="paperclip" size={19} /></button>
-
-                  {attachments.length > 0 && (
-                    <div className="attachment-row">
-                      {attachments.map((item, index) => (
-                        <button key={index} onClick={() => setAttachments((current) => current.filter((_, i) => i !== index))} title="Remover">
-                          <img src={item.url} alt={`Anexo ${index + 1}`} />
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
                   <textarea
                     ref={inputRef}
                     value={input}
@@ -870,57 +755,19 @@ export default function App() {
                     rows={1}
                   />
 
-                  <button className={`composer-btn ${imageMode ? 'active' : ''}`} onClick={() => setImageMode((value) => !value)} title="Criar imagem"><Icon name="image" size={19} /></button>
                   <button className={`composer-btn ${webMode ? 'active' : ''}`} onClick={() => setWebMode((value) => !value)} title="Pesquisar na web"><Icon name="search" size={19} /></button>
                   <button className={`composer-btn ${recording ? 'active rec' : ''}`} onClick={() => void toggleRecording()} title="Falar"><Icon name={recording ? 'stop' : 'mic'} size={19} /></button>
 
                   {busy ? (
                     <button className="send-btn stop-mode" onClick={stop} title="Parar"><Icon name="stop" size={16} /></button>
                   ) : (
-                    <button className="send-btn" onClick={() => void (imageMode ? createSingleImage() : send())} disabled={!input.trim() && !attachments.length} title="Enviar">
+                    <button className="send-btn" onClick={() => void send()} disabled={!input.trim()} title="Enviar">
                       <Icon name="send" size={18} />
                     </button>
                   )}
                 </div>
                 <div className="composer-note">Vertex pode errar. Confira fatos importantes.</div>
               </div>
-            </section>
-          )}
-
-          {panel === 'frames' && (
-            <section className="panel-screen">
-              <div className="panel-head"><Icon name="frames" size={26} /><div><h2>Frames</h2><p>Quadros sequenciais como um storyboard.</p></div></div>
-              <label className="field"><span>Cena</span><textarea value={framePrompt} onChange={(event) => setFramePrompt(event.target.value)} rows={4} /></label>
-              <div className="range-row">
-                <span>Quantidade</span>
-                <input type="range" min={2} max={12} value={frameCount} onChange={(event) => setFrameCount(Number(event.target.value))} />
-                <strong>{frameCount}</strong>
-              </div>
-              <button className="primary-btn" onClick={() => void createFrames()} disabled={framesBusy}>
-                <Icon name="spark" size={17} /> {framesBusy ? 'Criando frames...' : 'Criar sequência'}
-              </button>
-              {frames.length > 0 && (
-                <div className="frame-strip">
-                  {frames.map((frame, index) => (
-                    <button key={index} onClick={() => void shareImage(frame)}>
-                      <img src={frame} alt={`Frame ${index + 1}`} />
-                      <span>frame {String(index + 1).padStart(2, '0')}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-
-          {panel === 'voice' && (
-            <section className="panel-screen voice-screen">
-              <div className="orb"><Logo /><div className={`orb-ring ${recording ? 'active' : ''}`} /></div>
-              <h2>{recording ? 'Ouvindo você...' : 'Fale com a Vertex'}</h2>
-              <p>{recording ? 'Toque para parar e transcrever.' : 'Toque no botão e diga o que precisa.'}</p>
-              <button className={`record-btn ${recording ? 'recording' : ''}`} onClick={() => void toggleRecording()}>
-                <Icon name={recording ? 'stop' : 'mic'} size={30} />
-              </button>
-              <div className="voice-note">Transcrição e fala pela API de voz configurada no servidor.</div>
             </section>
           )}
 
@@ -963,9 +810,9 @@ export default function App() {
                         ['tavilyApiKey', 'API de busca Tavily', 'opcional'],
                         ['llmBaseUrl', 'URL base do modelo', 'https://api.openai.com/v1'],
                         ['llmModel', 'Modelo principal', 'gpt-5.2'],
-                        ['imageModel', 'Modelo de imagem', 'gpt-image-2.5-flare'],
-                        ['imageSize', 'Tamanho da imagem', '1024x1024'],
                         ['freeLlmModel', 'Modelo integrado', 'openai'],
+                        ['sttModel', 'Modelo de transcrição', 'nova-3'],
+                        ['ttsModel', 'Modelo de voz', 'aura-2-thalia-en'],
                       ] as [keyof ApiConfigPatch, string, string][]).map(([field, label, placeholder]) => (
                         <label className="field" key={field}>
                           <span>{label}</span>
@@ -1017,7 +864,7 @@ export default function App() {
               <div className="setting-block row"><div><span>Tema</span><small>{settings.theme === 'dark' ? 'Escuro' : 'Claro'}</small></div>
                 <button className="switch" onClick={() => patchSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}><i className={settings.theme === 'dark' ? 'on' : ''} /></button>
               </div>
-              <div className="setting-block row"><div><span>Acesso total</span><small>Comandos, arquivos e diretórios</small></div>
+              <div className="setting-block row"><div><span>Acesso total</span><small>Comandos e ferramentas</small></div>
                 <button className={`switch ${settings.fullAccess ? 'danger' : ''}`} onClick={() => patchSettings({ fullAccess: !settings.fullAccess })}><i className={settings.fullAccess ? 'on' : ''} /></button>
               </div>
               <div className="setting-block row"><div><span>Feedback por toque</span><small>Vibração nas ações</small></div>
@@ -1034,12 +881,12 @@ export default function App() {
               </label>
 
               <div className="identity-card"><Logo /><div><strong>Vertex</strong>
-                <p>Uma IA própria, criada por Nexo. Voz, busca, imagens e ferramentas em um só lugar.</p>
+                <p>Uma IA própria, criada por Nexo. Conversa, pesquisa e voz em um só lugar.</p>
                 <small>{API_BASE ? `API: ${API_BASE}` : 'API local do dispositivo'}</small>
               </div></div>
 
               <div className="skill-list"><strong>Habilidades ativas</strong><div>
-                <span>busca na web</span><span>imagens</span><span>frames</span><span>voz</span><span>modelo: {model}</span>
+                <span>pesquisa na web</span><span>conversa</span><span>voz</span><span>modelo: {model}</span>
                 <span>{settings.fullAccess ? 'execução total' : 'modo seguro'}</span>
               </div></div>
             </section>
@@ -1049,10 +896,8 @@ export default function App() {
         <nav className="tabbar">
           {([
             ['chat', 'chat', 'Chat'],
-            ['frames', 'frames', 'Frames'],
-            ['voice', 'voice', 'Voz'],
             ['settings', 'settings', 'Ajustes'],
-          ] as [Panel, 'chat' | 'frames' | 'voice' | 'settings', string][]).map(([key, icon, label]) => (
+          ] as [Panel, IconName, string][]).map(([key, icon, label]) => (
             <button key={key} className={panel === key ? 'active' : ''} onClick={() => { setPanel(key); void haptic(); }}>
               <Icon name={icon} size={21} /><span>{label}</span>
             </button>

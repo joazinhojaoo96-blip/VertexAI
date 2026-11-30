@@ -1,21 +1,21 @@
 # Vertex — iOS (.ipa)
 
-Vertex é uma IA criada por Nexo. Voz, busca na web, geração de imagens, frames
-e ferramentas em modo de acesso total. Nenhuma chave é pedida dentro do app:
-tudo fica no servidor.
+Vertex é uma IA criada por Nexo. Conversa, pesquisa na web e voz. Sem geração
+de imagens: só chat. Nenhuma chave é pedida dentro do app: tudo fica no
+servidor. O modelo é integrado e gratuito por padrão.
 
 ## Interface
 
-Chat estilo ChatGPT: sidebar com histórico e busca de conversas, seletor de
-modelo, mensagens com copiar/editar/regenerar/ouvir, anexar imagens, modos
-"criar imagem" e "pesquisar na web", parar geração, sugestões iniciais e
-personalização completa.
+Chat estilo ChatGPT, só texto: sidebar com histórico e busca de conversas,
+conversa temporária, renomear, exportar e limpar, seletor de modelo, mensagens
+com copiar/editar/regenerar/ouvir, pesquisa na web com fontes, parar geração,
+sugestões iniciais e personalização completa.
 
 ## O que tem aqui
 
-- `src/` — interface React do app (chat, frames, voz, personalização)
-- `server/` — API da Vertex: chat com SSE, Deepgram, busca, imagens, frames,
-  catálogo de habilidades (`skills.ts`) e ferramentas de acesso total
+- `src/` — interface React do app (chat, voz, personalização)
+- `server/` — API da Vertex: chat com SSE, modelo integrado gratuito, Deepgram,
+  busca na web e catálogo de habilidades (`skills.ts`)
 - `ios/` — projeto Capacitor iOS
 - `.github/workflows/build-ipa.yml` — compila `Vertex.ipa` no GitHub Actions
 - `scripts/generate-icons.mjs` — gera todos os ícones a partir de `../assets/vertex-icon.svg`
