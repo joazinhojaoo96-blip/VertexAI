@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#05040d"/>
+      <stop offset="0.55" stop-color="#0d0820"/>
+      <stop offset="1" stop-color="#02030a"/>
+    </linearGradient>
+    <linearGradient id="glassA" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#8b5cff"/>
+      <stop offset="0.45" stop-color="#4b2bd6"/>
+      <stop offset="1" stop-color="#18d7ff"/>
+    </linearGradient>
+    <linearGradient id="glassB" x1="0.8" y1="0.1" x2="0.2" y2="0.95">
+      <stop offset="0" stop-color="#25f4ff"/>
+      <stop offset="0.5" stop-color="#7147ff"/>
+      <stop offset="1" stop-color="#ff45c8"/>
+    </linearGradient>
+    <radialGradient id="core" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#fff6c9"/>
+      <stop offset="0.35" stop-color="#ffc857"/>
+      <stop offset="1" stop-color="#ff6a00" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="18" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="soft" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
+  <circle cx="512" cy="512" r="350" fill="none" stroke="#7a5cff" stroke-opacity="0.18" stroke-width="3"/>
+  <circle cx="512" cy="512" r="410" fill="none" stroke="#19e6ff" stroke-opacity="0.10" stroke-width="2" stroke-dasharray="10 18"/>
+  <g opacity="0.65" fill="#9b8cff">
+    <circle cx="182" cy="300" r="5"/><circle cx="842" cy="260" r="4"/><circle cx="760" cy="790" r="6"/>
+    <circle cx="270" cy="760" r="3"/><circle cx="640" cy="150" r="3"/><circle cx="390" cy="880" r="4"/>
+  </g>
+  <g filter="url(#glow)">
+    <path d="M226 258 L470 796 L548 796 L808 258 L663 258 L510 620 L366 258 Z" fill="url(#glassA)"/>
+    <path d="M366 258 L510 620 L548 796 L470 796 L226 258 Z" fill="url(#glassB)" opacity="0.48"/>
+    <path d="M663 258 L808 258 L548 796 L510 620 Z" fill="#16e8ff" opacity="0.24"/>
+    <path d="M226 258 L470 796 L510 620 L366 258 Z" fill="none" stroke="#d9c8ff" stroke-opacity="0.55" stroke-width="4"/>
+    <path d="M808 258 L548 796 L510 620 L663 258 Z" fill="none" stroke="#a8f6ff" stroke-opacity="0.55" stroke-width="4"/>
+  </g>
+  <circle cx="512" cy="514" r="78" fill="url(#core)" filter="url(#soft)"/>
+  <circle cx="512" cy="514" r="20" fill="#fff3bf"/>
+  <path d="M512 118 L536 196 L512 178 L488 196 Z" fill="#ffd36b" opacity="0.85"/>
+  <path d="M512 906 L536 828 L512 846 L488 828 Z" fill="#19e6ff" opacity="0.7"/>
+</svg>
