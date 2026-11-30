@@ -7,6 +7,7 @@ import { buildSystemPrompt } from './prompt.js';
 import { speakText, transcribeAudio } from './deepgram.js';
 import { generateFrames, generateImage } from './images.js';
 import { webSearch } from './search.js';
+import { SKILLS } from './skills.js';
 import { baseTools, fullAccessTools, runTool, type ToolDefinition } from './tools.js';
 
 const app = express();
@@ -91,7 +92,12 @@ app.get('/api/health', (_req, res) => {
     webSearch: true,
     images: true,
     fullAccess: true,
+    skills: SKILLS.length,
   });
+});
+
+app.get('/api/skills', (_req, res) => {
+  res.json({ skills: SKILLS });
 });
 
 app.post('/api/chat', async (req: Request, res: ExpressResponse) => {

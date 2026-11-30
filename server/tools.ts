@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { generateFrames, generateImage } from './images.js';
 import { formatSearchResults, webSearch } from './search.js';
+import { findSkills, renderSkill } from './skills.js';
 
 export type ToolContext = {
   fullAccess: boolean;
@@ -60,6 +61,20 @@ export const baseTools: ToolDefinition[] = [
           count: { type: 'integer', description: 'Quantidade de frames, de 2 a 12' },
         },
         required: ['prompt', 'count'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'use_skill',
+      description: 'Consulta o roteiro interno de uma habilidade da Vertex (pesquisa, imagem, frames, codigo, voz, escrita, build mobile).',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'Nome ou tema da habilidade, por exemplo: pesquisa, imagem, frames, codigo' },
+        },
+        required: ['query'],
       },
     },
   },
@@ -194,6 +209,13 @@ export async function runTool(
   args: Record<string, any>,
   context: ToolContext,
 ): Promise<{ content: string; images?: string[]; meta?: Record<string, unknown> }> {
+  if (name === 'use_skill') {
+    const query = String(args.query ?? '');
+    context.onStatus?.(`Consultando habilidade: ${query || 'visao geral'}`);
+    const skills = findSkills(query);
+    return { content: skills.map(renderSkill).join('\n\n'), meta: { skills: skills.map((s) => s.id) } };
+  }
+
   if (name === 'web_search') {
     context.onStatus?.(`Pesquisando: ${args.query}`);
     const results = await webSearch(String(args.query ?? ''));

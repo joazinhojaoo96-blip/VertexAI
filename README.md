@@ -1,31 +1,36 @@
 # Vertex — iOS (.ipa)
 
-Vertex é uma IA criada por Nexo. Voz, busca na web, geração de imagens, frames e ferramentas em modo de acesso total. Nenhuma chave é pedida dentro do app: tudo fica no servidor.
+Vertex é uma IA criada por Nexo. Voz, busca na web, geração de imagens, frames
+e ferramentas em modo de acesso total. Nenhuma chave é pedida dentro do app:
+tudo fica no servidor.
 
-## Estrutura
+## O que tem aqui
 
-- `src/` — interface React do app
-- `server/` — API da Vertex (chat SSE, Deepgram, busca, imagens, frames, execução)
+- `src/` — interface React do app (chat, frames, voz, personalização)
+- `server/` — API da Vertex: chat com SSE, Deepgram, busca, imagens, frames,
+  catálogo de habilidades (`skills.ts`) e ferramentas de acesso total
 - `ios/` — projeto Capacitor iOS
 - `.github/workflows/build-ipa.yml` — compila `Vertex.ipa` no GitHub Actions
-- `scripts/generate-icons.mjs` — gera o ícone a partir de `../assets/vertex-icon.svg`
+- `scripts/generate-icons.mjs` — gera todos os ícones a partir de `../assets/vertex-icon.svg`
+- `TRAINING.md` — comportamento e identidade da Vertex
+- `SETUP.md` — passo a passo de chave, servidor, compilação e instalação
 
-## Variáveis de ambiente
-
-Copie `.env.example` para `.env`:
+## Configurar
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Preencha pelo menos:
+Preencha:
 
 ```env
 DEEPGRAM_API_KEY=sua_chave_funcional
 OPENAI_API_KEY=seu_modelo_de_linguagem
 ```
 
-Chaves opcionais: `BRAVE_SEARCH_API_KEY`, `TAVILY_API_KEY`. Sem elas a busca usa DuckDuckGo. Sem `OPENAI_API_KEY`, a geração de imagens usa o endpoint público de imagem e o chat responde com resultados de busca.
+Opcionais: `BRAVE_SEARCH_API_KEY`, `TAVILY_API_KEY`. Sem elas a busca usa
+DuckDuckGo. Sem `OPENAI_API_KEY`, as imagens usam o gerador público como
+fallback e o chat responde com resultados de busca.
 
 ## Rodar local
 
@@ -36,11 +41,9 @@ npm run dev
 
 Web em `http://localhost:5173`, API em `http://localhost:8787`.
 
-## Compilar no GitHub Actions
+## Compilar o IPA no GitHub Actions
 
-O workflow `Build Vertex IPA` gera `Vertex.ipa` como artefato.
-
-Para um IPA assinado e instalável, configure os secrets:
+Workflow `Build Vertex IPA` gera o artefato `Vertex.ipa`.
 
 | Secret | Conteúdo |
 |---|---|
@@ -50,8 +53,15 @@ Para um IPA assinado e instalável, configure os secrets:
 | `PROVISIONING_PROFILE_BASE64` | Provisioning profile em base64 |
 | `APPLE_TEAM_ID` | Team ID da conta Apple |
 
-Sem esses secrets o workflow gera um IPA de simulador com o mesmo nome, usável para inspeção e TestFlight não assinado apenas em ambiente de desenvolvimento.
+Sem os secrets de assinatura o workflow gera `Vertex.ipa` de simulador, útil
+para inspeção.
 
 ## Personalização
 
-Ajustes > Personalização controla personalidade, cor, tema, tamanho do texto, arredondamento, vibração e `Acesso total`. O modo total libera `execute_command`, `read_file`, `write_file` e `list_directory` no servidor.
+Ajustes > Personalização controla personalidade, cor, tema, tamanho do texto,
+arredondamento, vibração e `Acesso total`. O modo total libera
+`execute_command`, `read_file`, `write_file` e `list_directory` no servidor.
+
+## Android
+
+O projeto Android fica na pasta irmã `Vertex_Apk` e gera `Vertex.apk`.
