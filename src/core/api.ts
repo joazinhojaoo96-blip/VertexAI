@@ -141,6 +141,9 @@ export type ApiConfigView = {
   imageModel: string;
   imageSize: string;
   freeLlmModel: string;
+  sttModel: string;
+  sttLanguage: string;
+  ttsModel: string;
   configFile: string;
 };
 
@@ -154,6 +157,9 @@ export type ApiConfigPatch = Partial<{
   imageModel: string;
   imageSize: string;
   freeLlmModel: string;
+  sttModel: string;
+  sttLanguage: string;
+  ttsModel: string;
 }>;
 
 export async function getApiConfig(): Promise<ApiConfigView> {
@@ -169,6 +175,9 @@ export async function getApiConfig(): Promise<ApiConfigView> {
       imageModel: 'gpt-image-2.5-flare',
       imageSize: '1024x1024',
       freeLlmModel: 'openai',
+      sttModel: 'nova-3',
+      sttLanguage: 'multi',
+      ttsModel: 'aura-2-thalia-en',
       configFile: '',
     };
   }

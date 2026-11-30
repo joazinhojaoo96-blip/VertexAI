@@ -24,6 +24,7 @@ type Conversation = {
   title: string;
   messages: Message[];
   createdAt: number;
+  temp?: boolean;
 };
 
 const STORAGE_CONVERSATIONS = 'vertex.conversations.v2';
@@ -148,8 +149,8 @@ function Logo({ small = false }: { small?: boolean }) {
   );
 }
 
-function seedConversation(): Conversation {
-  return { id: uid(), title: 'Nova conversa', messages: [], createdAt: Date.now() };
+function seedConversation(temporary = false): Conversation {
+  return { id: uid(), title: temporary ? 'Conversa temporária' : 'Nova conversa', messages: [], createdAt: Date.now(), temp: temporary || undefined };
 }
 
 export default function App() {
@@ -179,6 +180,10 @@ export default function App() {
   const [frames, setFrames] = useState<string[]>([]);
   const [framesBusy, setFramesBusy] = useState(false);
   const [copiedId, setCopiedId] = useState('');
+  const [editingId, setEditingId] = useState('');
+  const [renameId, setRenameId] = useState('');
+  const [renameText, setRenameText] = useState('');
+  const [showScroll, setShowScroll] = useState(false);
   const [apiConfig, setApiConfig] = useState<ApiConfigView | null>(null);
   const [apiDraft, setApiDraft] = useState<ApiConfigPatch>({});
   const [apiSaving, setApiSaving] = useState(false);
@@ -199,7 +204,8 @@ export default function App() {
   const messages = active.messages;
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_CONVERSATIONS, JSON.stringify({ items: conversations.slice(-60) }));
+    const persistable = conversations.filter((item) => !item.temp);
+    localStorage.setItem(STORAGE_CONVERSATIONS, JSON.stringify({ items: persistable.slice(-60) }));
   }, [conversations]);
   useEffect(() => {
     localStorage.setItem(STORAGE_ACTIVE, active.id);
@@ -304,12 +310,13 @@ export default function App() {
     }
   }, [notify]);
 
-  const newChat = useCallback(() => {
-    const created = seedConversation();
+  const newChat = useCallback((temporary = false) => {
+    const created = seedConversation(temporary);
     setConversations((current) => [created, ...current]);
     setActiveId(created.id);
     setInput('');
     setAttachments([]);
+    setEditingId('');
     setPanel('chat');
     setSidebarOpen(false);
     inputRef.current?.focus();
@@ -349,14 +356,17 @@ export default function App() {
         ...(attachments.length ? { attachments } : {}),
       };
       const assistantId = uid();
-      const history = [...messages, userMessage].map((item) => ({ role: item.role, content: item.content }));
+      const editedIndex = editingId ? messages.findIndex((item) => item.id === editingId) : -1;
+      const baseMessages = editedIndex >= 0 ? messages.slice(0, editedIndex) : messages;
+      const history = [...baseMessages, userMessage].map((item) => ({ role: item.role, content: item.content }));
       const nextMessages: Message[] = [
-        ...messages,
+        ...baseMessages,
         userMessage,
         { id: assistantId, role: 'assistant', content: '', createdAt: Date.now(), pending: true },
       ];
       const title = active.title === 'Nova conversa' ? text.slice(0, 42) : active.title;
       patchActive({ title, messages: nextMessages });
+      setEditingId('');
 
       let answer = '';
       let images: string[] = [];
@@ -400,7 +410,7 @@ export default function App() {
       setStatus('');
       void haptic();
     },
-    [attachments, active.title, busy, haptic, imageMode, input, messages, patchActive, settings, updateMessage, webMode],
+    [attachments, active.title, busy, editingId, haptic, imageMode, input, messages, patchActive, settings, updateMessage, webMode],
   );
 
   const stop = useCallback(() => {
@@ -437,6 +447,7 @@ export default function App() {
   const editMessage = useCallback((message: Message) => {
     setInput(message.content);
     setAttachments([]);
+    setEditingId(message.id);
     inputRef.current?.focus();
   }, []);
 
@@ -578,6 +589,68 @@ export default function App() {
     }
   }, []);
 
+  const startRename = useCallback((conversation: Conversation) => {
+    setRenameId(conversation.id);
+    setRenameText(conversation.title);
+  }, []);
+
+  const commitRename = useCallback(() => {
+    if (!renameId) return;
+    const title = renameText.trim() || 'Nova conversa';
+    setConversations((current) => current.map((item) => (item.id === renameId ? { ...item, title } : item)));
+    setRenameId('');
+    setRenameText('');
+  }, [renameId, renameText]);
+
+  const clearAll = useCallback(() => {
+    const fresh = seedConversation();
+    setConversations([fresh]);
+    setActiveId(fresh.id);
+    setPanel('chat');
+    notify('Histórico limpo.');
+  }, [notify]);
+
+  const exportChat = useCallback(async () => {
+    const lines = [`# ${active.title}`, ''];
+    messages.forEach((message) => {
+      lines.push(`## ${message.role === 'user' ? 'Você' : 'Vertex'}`, '', message.content, '');
+      message.sources?.forEach((source) => lines.push(`- [${source.title}](${source.url})`));
+    });
+    const text = lines.join('\n').trim();
+    try {
+      const { Share } = await import('@capacitor/share');
+      await Share.share({ title: 'Conversa com Vertex', text, dialogTitle: 'Exportar conversa' });
+    } catch {
+      const blob = new Blob([text], { type: 'text/markdown' });
+      const anchor = document.createElement('a');
+      anchor.href = URL.createObjectURL(blob);
+      anchor.download = `vertex-${Date.now()}.md`;
+      anchor.click();
+      URL.revokeObjectURL(anchor.href);
+    }
+    notify('Conversa exportada.');
+  }, [active.title, messages, notify]);
+
+  const scrollBottom = useCallback(() => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
+  }, []);
+
+  const onMessagesScroll = useCallback(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    setShowScroll(element.scrollHeight - element.scrollTop - element.clientHeight > 220);
+  }, []);
+
+  const spokenRef = useRef('');
+  useEffect(() => {
+    if (!settings.autoSpeak) return;
+    const last = messages.at(-1);
+    if (!last || last.role !== 'assistant' || last.pending || !last.content) return;
+    if (spokenRef.current === last.id) return;
+    spokenRef.current = last.id;
+    void speakMessage(last.content);
+  }, [messages, settings.autoSpeak, speakMessage]);
+
   const searching = /pesquis/i.test(status);
   const filteredConversations = conversations.filter((item) =>
     item.title.toLowerCase().includes(searchTerm.toLowerCase()),
@@ -590,14 +663,15 @@ export default function App() {
       {sidebarOpen && <div className="scrim" onClick={() => setSidebarOpen(false)} />}
       <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="sidebar-head">
-          <button className="brand-btn" onClick={newChat}>
+          <button className="brand-btn" onClick={() => newChat()}>
             <Logo small />
             <span><strong>Vertex</strong><small>criada por Nexo</small></span>
           </button>
           <button className="icon-btn" onClick={() => setSidebarOpen(false)} title="Fechar menu"><Icon name="side" size={18} /></button>
         </div>
 
-        <button className="new-chat-btn" onClick={newChat}><Icon name="plus" size={17} /> Nova conversa</button>
+        <button className="new-chat-btn" onClick={() => newChat()}><Icon name="plus" size={17} /> Nova conversa</button>
+        <button className="temp-chat-btn" onClick={() => newChat(true)}><Icon name="spark" size={15} /> Conversa temporária</button>
 
         <label className="conv-search">
           <Icon name="search" size={15} />
@@ -607,10 +681,25 @@ export default function App() {
         <div className="conv-list">
           {filteredConversations.map((item) => (
             <div key={item.id} className={`conv-item ${item.id === active.id ? 'active' : ''}`}>
-              <button className="conv-open" onClick={() => { setActiveId(item.id); setPanel('chat'); setSidebarOpen(false); }}>
-                <Icon name="chat" size={15} />
-                <span>{item.title}</span>
-              </button>
+              {renameId === item.id ? (
+                <input
+                  className="conv-rename"
+                  value={renameText}
+                  autoFocus
+                  onChange={(event) => setRenameText(event.target.value)}
+                  onBlur={commitRename}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') commitRename();
+                    if (event.key === 'Escape') setRenameId('');
+                  }}
+                />
+              ) : (
+                <button className="conv-open" onClick={() => { setActiveId(item.id); setPanel('chat'); setSidebarOpen(false); }}>
+                  <Icon name={item.temp ? 'spark' : 'chat'} size={15} />
+                  <span>{item.title}</span>
+                </button>
+              )}
+              <button className="conv-del" onClick={() => startRename(item)} title="Renomear"><Icon name="edit" size={14} /></button>
               <button className="conv-del" onClick={() => deleteConversation(item.id)} title="Apagar"><Icon name="trash" size={14} /></button>
             </div>
           ))}
@@ -619,6 +708,8 @@ export default function App() {
 
         <div className="sidebar-foot">
           <button onClick={() => { setPanel('settings'); setSidebarOpen(false); }}><Icon name="settings" size={16} /> Ajustes</button>
+          <button onClick={() => void exportChat()}><Icon name="copy" size={16} /> Exportar conversa</button>
+          <button onClick={clearAll}><Icon name="trash" size={16} /> Limpar histórico</button>
           <span>{API_BASE ? 'API conectada' : 'API local'}</span>
         </div>
       </aside>
@@ -641,6 +732,9 @@ export default function App() {
             </div>
           )}
           <div className="top-actions">
+            {active.temp && <span className="temp-badge">temporária</span>}
+            <button className="icon-btn" onClick={() => startRename(active)} title="Renomear conversa"><Icon name="edit" size={16} /></button>
+            <button className="icon-btn" onClick={() => void exportChat()} title="Exportar conversa"><Icon name="copy" size={16} /></button>
             <span className={`mode-chip ${settings.fullAccess ? 'on' : ''}`}>
               {settings.fullAccess ? <Icon name="bolt" size={13} /> : <Icon name="shield" size={13} />}
               {settings.fullAccess ? 'acesso total' : 'seguro'}
@@ -660,7 +754,7 @@ export default function App() {
         <main className="content">
           {panel === 'chat' && (
             <section className="chat-screen">
-              <div className="messages" ref={scrollRef}>
+              <div className="messages" ref={scrollRef} onScroll={onMessagesScroll}>
                 {messages.length === 0 && (
                   <div className="empty-state">
                     <Logo />
@@ -735,7 +829,19 @@ export default function App() {
                 ))}
               </div>
 
+              {showScroll && (
+                <button className="scroll-bottom" onClick={scrollBottom} title="Ir para o fim">
+                  <Icon name="refresh" size={17} />
+                </button>
+              )}
+
               <div className="composer-wrap">
+                {editingId && (
+                  <div className="edit-banner">
+                    <Icon name="edit" size={14} /> Editando mensagem — envie para substituir
+                    <button onClick={() => { setEditingId(''); setInput(''); }}>cancelar</button>
+                  </div>
+                )}
                 <div className="composer">
                   <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(event) => onPickFiles(event.target.files)} />
                   <button className="composer-btn" onClick={() => fileRef.current?.click()} title="Anexar imagem"><Icon name="paperclip" size={19} /></button>
@@ -916,6 +1022,9 @@ export default function App() {
               </div>
               <div className="setting-block row"><div><span>Feedback por toque</span><small>Vibração nas ações</small></div>
                 <button className="switch" onClick={() => patchSettings({ haptics: !settings.haptics })}><i className={settings.haptics ? 'on' : ''} /></button>
+              </div>
+              <div className="setting-block row"><div><span>Ler respostas em voz alta</span><small>Fala automática ao receber</small></div>
+                <button className="switch" onClick={() => patchSettings({ autoSpeak: !settings.autoSpeak })}><i className={settings.autoSpeak ? 'on' : ''} /></button>
               </div>
               <label className="field"><span>Tamanho do texto — {settings.fontScale.toFixed(2)}x</span>
                 <input type="range" min={0.85} max={1.3} step={0.05} value={settings.fontScale} onChange={(event) => patchSettings({ fontScale: Number(event.target.value) })} />

@@ -318,6 +318,36 @@ button:disabled { opacity: 0.4; cursor: default; }
 .skill-list div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
 .skill-list span { font-size: 11px; border: 1px solid var(--line); border-radius: 999px; padding: 5px 9px; color: var(--muted); }
 
+.temp-chat-btn {
+  display: flex; align-items: center; gap: 8px;
+  border: 1px dashed var(--line); background: transparent;
+  border-radius: 11px; padding: 9px 12px; font-size: 12px; color: var(--muted);
+}
+.temp-chat-btn:hover { color: var(--text); border-color: var(--accent); }
+.conv-rename {
+  flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--accent);
+  border-radius: 8px; padding: 8px 9px; color: var(--text); font-size: 13px; outline: none;
+}
+.temp-badge {
+  font-size: 10px; color: #ffbd4a; border: 1px solid rgba(255,189,74,0.4);
+  border-radius: 999px; padding: 4px 8px;
+}
+.scroll-bottom {
+  position: absolute; right: 22px; bottom: 128px; z-index: 15;
+  width: 34px; height: 34px; display: grid; place-items: center;
+  border: 1px solid var(--line); border-radius: 50%;
+  background: var(--panel); color: var(--text);
+  box-shadow: 0 8px 22px rgba(0,0,0,0.3); transform: rotate(90deg);
+}
+.scroll-bottom:hover { border-color: var(--accent); }
+.edit-banner {
+  display: flex; align-items: center; gap: 7px;
+  background: var(--panel-2); border: 1px solid var(--line);
+  border-radius: 10px; padding: 8px 11px; margin-bottom: 8px;
+  font-size: 12px; color: var(--muted);
+}
+.edit-banner button { margin-left: auto; background: transparent; border: 0; color: #ff8b8b; font-size: 11px; }
+
 /* mobile */
 .tabbar { display: none; }
 .toast { position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%); background: var(--text); color: var(--bg); border-radius: 10px; padding: 10px 15px; font-size: 12px; z-index: 80; max-width: 90vw; box-shadow: 0 12px 30px rgba(0,0,0,0.3); }

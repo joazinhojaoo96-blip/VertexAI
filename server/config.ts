@@ -15,6 +15,9 @@ export type ApiConfig = {
   imageModel: string;
   imageSize: string;
   freeLlmModel: string;
+  sttModel: string;
+  sttLanguage: string;
+  ttsModel: string;
 };
 
 const defaults: ApiConfig = {
@@ -27,6 +30,9 @@ const defaults: ApiConfig = {
   imageModel: 'gpt-image-2.5-flare',
   imageSize: '1024x1024',
   freeLlmModel: 'openai',
+  sttModel: 'nova-3',
+  sttLanguage: 'multi',
+  ttsModel: 'aura-2-thalia-en',
 };
 
 function configPath(): string {
@@ -86,6 +92,9 @@ export function maskedConfig() {
     imageModel: cfg.imageModel || env.VERTEX_IMAGE_MODEL || defaults.imageModel,
     imageSize: cfg.imageSize || env.VERTEX_IMAGE_SIZE || defaults.imageSize,
     freeLlmModel: cfg.freeLlmModel || env.VERTEX_FREE_LLM_MODEL || defaults.freeLlmModel,
+    sttModel: cfg.sttModel || env.DEEPGRAM_STT_MODEL || defaults.sttModel,
+    sttLanguage: cfg.sttLanguage || env.DEEPGRAM_STT_LANGUAGE || defaults.sttLanguage,
+    ttsModel: cfg.ttsModel || env.DEEPGRAM_TTS_MODEL || defaults.ttsModel,
     configFile: configPath(),
   };
 }
@@ -101,7 +110,7 @@ export function key(name: 'openaiApiKey' | 'deepgramApiKey' | 'braveApiKey' | 't
   return cfg[name] || envKeys[name] || '';
 }
 
-export function setting(name: 'llmBaseUrl' | 'llmModel' | 'imageModel' | 'imageSize' | 'freeLlmModel'): string {
+export function setting(name: 'llmBaseUrl' | 'llmModel' | 'imageModel' | 'imageSize' | 'freeLlmModel' | 'sttModel' | 'sttLanguage' | 'ttsModel'): string {
   const cfg = readConfig();
   const envKeys: Record<typeof name, string | undefined> = {
     llmBaseUrl: process.env.VERTEX_LLM_BASE_URL,
@@ -109,6 +118,9 @@ export function setting(name: 'llmBaseUrl' | 'llmModel' | 'imageModel' | 'imageS
     imageModel: process.env.VERTEX_IMAGE_MODEL,
     imageSize: process.env.VERTEX_IMAGE_SIZE,
     freeLlmModel: process.env.VERTEX_FREE_LLM_MODEL,
+    sttModel: process.env.DEEPGRAM_STT_MODEL,
+    sttLanguage: process.env.DEEPGRAM_STT_LANGUAGE,
+    ttsModel: process.env.DEEPGRAM_TTS_MODEL,
   };
   return cfg[name] || envKeys[name] || defaults[name];
 }

@@ -1,5 +1,5 @@
 const DEEPGRAM_BASE = 'https://api.deepgram.com/v1';
-import { key } from './config.js';
+import { key, setting } from './config.js';
 
 function requireKey(): string {
   const k = key('deepgramApiKey');
@@ -9,8 +9,9 @@ function requireKey(): string {
 
 export async function transcribeAudio(buffer: Buffer, mimeType: string): Promise<string> {
   const apiKey = requireKey();
-  const model = process.env.DEEPGRAM_STT_MODEL || 'nova-3';
-  const url = `${DEEPGRAM_BASE}/listen?model=${encodeURIComponent(model)}&language=multi&punctuate=true&smart_format=true&diarize=false`;
+  const model = setting('sttModel');
+  const language = setting('sttLanguage');
+  const url = `${DEEPGRAM_BASE}/listen?model=${encodeURIComponent(model)}&language=${encodeURIComponent(language)}&punctuate=true&smart_format=true&diarize=false`;
 
   const response = await fetch(url, {
     method: 'POST',
@@ -36,7 +37,7 @@ export async function transcribeAudio(buffer: Buffer, mimeType: string): Promise
 
 export async function speakText(text: string): Promise<Buffer> {
   const apiKey = requireKey();
-  const model = process.env.DEEPGRAM_TTS_MODEL || 'aura-2-thalia-en';
+  const model = setting('ttsModel');
   const response = await fetch(`${DEEPGRAM_BASE}/speak?model=${encodeURIComponent(model)}&encoding=linear16&container=wav`, {
     method: 'POST',
     headers: {

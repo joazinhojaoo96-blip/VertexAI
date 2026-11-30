@@ -30,6 +30,7 @@ export type VertexSettings = {
   personality: string;
   fullAccess: boolean;
   haptics: boolean;
+  autoSpeak: boolean;
 };
 
 export const defaultSettings: VertexSettings = {
@@ -40,4 +41,5 @@ export const defaultSettings: VertexSettings = {
   personality: 'Direta, inteligente e criativa. Fala portugues do Brasil.',
   fullAccess: false,
   haptics: true,
+  autoSpeak: false,
 };
