@@ -99,15 +99,20 @@ jobs:
             -exportPath build -exportOptionsPlist ios/ExportOptions.plist
           mv build/App.ipa build/Vertex.ipa
 
-      - name: Build simulator IPA fallback
+      - name: Build unsigned device IPA fallback
         if: steps.signing.outputs.enabled != 'true'
         run: |
           mkdir -p build/Payload
           xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release \
-            -sdk iphonesimulator -derivedDataPath build/derived \
-            -allowProvisioningUpdates build
-          cp -R build/derived/Build/Products/Release-iphonesimulator/App.app build/Payload/
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/derived \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" PROVISIONING_PROFILE_SPECIFIER="" \
+            build
+          cp -R build/derived/Build/Products/Release-iphoneos/App.app build/Payload/
+          lipo -info build/Payload/App.app/App || true
           ditto -c -k --sequesterRsrc --keepParent build/Payload build/Vertex.ipa
+          echo "[Vertex] IPA de dispositivo sem assinatura. Reassine com Sideloadly/AltStore antes de instalar."
 
       - name: Upload Vertex.ipa
         uses: actions/upload-artifact@v4

@@ -53,8 +53,9 @@ Workflow `Build Vertex IPA` gera o artefato `Vertex.ipa`.
 | `PROVISIONING_PROFILE_BASE64` | Provisioning profile em base64 |
 | `APPLE_TEAM_ID` | Team ID da conta Apple |
 
-Sem os secrets de assinatura o workflow gera `Vertex.ipa` de simulador, útil
-para inspeção.
+Sem os secrets de assinatura o workflow gera `Vertex.ipa` para **dispositivo**
+(arquitetura iOS real, sem assinatura) — use Sideloadly/AltStore para assinar
+e instalar. Não é mais um IPA de simulador.
 
 ## Personalização
 

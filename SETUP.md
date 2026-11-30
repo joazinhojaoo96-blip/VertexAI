@@ -79,7 +79,9 @@ O repositorio `joazinhojaoo96-blip/VertexAI` contem o projeto `Vertex_Ipa`.
 
 - Push na `main` dispara `Build Vertex IPA`.
 - O artefato sai como `Vertex.ipa`.
-- Sem secrets de assinatura, o workflow gera um IPA de simulador.
+- Sem secrets de assinatura, o workflow gera um IPA de dispositivo sem
+  assinatura (iOS real, não simulador). Assine com Sideloadly/AltStore antes de
+  instalar.
 - Para IPA instalavel em iPhone real, cadastre:
 
 | Secret | Conteudo |
