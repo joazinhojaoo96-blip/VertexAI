@@ -6,7 +6,7 @@ import path from 'node:path';
 import { buildSystemPrompt } from './prompt.js';
 import { speakText, transcribeAudio } from './deepgram.js';
 import { generateFrames, generateImage } from './images.js';
-import { webSearch } from './search.js';
+import { formatSearchResults, webSearch } from './search.js';
 import { SKILLS } from './skills.js';
 import { baseTools, fullAccessTools, runTool, type ToolDefinition } from './tools.js';
 
@@ -82,6 +82,81 @@ async function parseUpstreamStream(response: Response, onDelta: (text: string) =
   }
 }
 
+const FREE_LLM_URL = 'https://text.pollinations.ai/openai';
+const FREE_LLM_MODEL = process.env.VERTEX_FREE_LLM_MODEL || 'openai';
+
+type FreeChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
+
+async function freeLLM(messages: FreeChatMessage[]): Promise<string> {
+  const response = await fetch(FREE_LLM_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: FREE_LLM_MODEL, messages, stream: false }),
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(`Modelo da Vertex HTTP ${response.status}: ${detail.slice(0, 300)}`);
+  }
+  const json: any = await response.json();
+  return String(json.choices?.[0]?.message?.content ?? '').trim();
+}
+
+async function streamChunks(text: string, onDelta: (text: string) => void): Promise<void> {
+  const parts = text.match(/[\s\S]{1,24}/g) ?? [];
+  for (const part of parts) {
+    onDelta(part);
+    await new Promise((resolve) => setTimeout(resolve, 12));
+  }
+}
+
+const IMAGE_INTENT = /(imagem|desenhe|ilustra|foto|retrato|logo|banner|crie uma cena|draw|image)/i;
+const SEARCH_INTENT = /(pesquis|noticia|hoje|atual|pre[cç]o|quanto custa|quem e|ultim|recente)/i;
+
+async function fallbackChat(
+  res: ExpressResponse,
+  incoming: ChatMessage[],
+  personality: string,
+  fullAccess: boolean,
+  collectedImages: string[],
+): Promise<void> {
+  const question = incoming.at(-1)?.content ?? '';
+  let context = '';
+
+  if (SEARCH_INTENT.test(question)) {
+    sse(res, 'status', { text: 'Vertex está pesquisando na web' });
+    const results = await webSearch(question);
+    if (results.length) {
+      context = `\n\nRESULTADOS DA WEB (use e cite com titulo e URL):\n${formatSearchResults(results, question)}`;
+      sse(res, 'tool', { name: 'web_search', meta: { results } });
+    }
+  }
+
+  if (IMAGE_INTENT.test(question)) {
+    sse(res, 'status', { text: 'Vertex está criando imagem' });
+    try {
+      const image = await generateImage(question, process.env.VERTEX_IMAGE_SIZE || '1024x1024');
+      collectedImages.push(image.dataUrl);
+      sse(res, 'images', { images: [image.dataUrl] });
+    } catch (error) {
+      sse(res, 'status', { text: 'Image indisponível no momento' });
+    }
+  }
+
+  sse(res, 'status', { text: 'Vertex está pensando' });
+  const system = buildSystemPrompt(fullAccess, personality)
+    + '\n\nResponda em portugues do Brasil. Seja util e objetivo cite fontes quando houver resultados.';
+  const promptMessages: FreeChatMessage[] = [
+    { role: 'system', content: system.slice(0, 8000) },
+    ...incoming.map((item) => ({ role: item.role as 'user' | 'assistant', content: item.content })),
+    { role: 'user', content: `${question}${context}` },
+  ];
+  const answer = await freeLLM(promptMessages);
+  sse(res, 'status', { text: 'Vertex está escrevendo' });
+  await streamChunks(answer || 'Não consegui responder agora. Tente de novo.', (text) => sse(res, 'delta', { text }));
+  sse(res, 'done', { images: collectedImages });
+  res.end();
+}
+
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
@@ -89,10 +164,24 @@ app.get('/api/health', (_req, res) => {
     creator: 'Nexo',
     voice: Boolean(process.env.DEEPGRAM_API_KEY),
     languageModel: Boolean(process.env.OPENAI_API_KEY),
+    freeLanguageModel: true,
     webSearch: true,
     images: true,
     fullAccess: true,
     skills: SKILLS.length,
+  });
+});
+
+app.get('/api/models', (_req, res) => {
+  const key = Boolean(process.env.OPENAI_API_KEY);
+  res.json({
+    models: key
+      ? [
+          { id: process.env.VERTEX_LLM_MODEL || 'gpt-5.2', label: 'Vertex Pro', note: 'modelo principal' },
+          { id: 'vertex-lite', label: 'Vertex Rápida', note: 'respostas curtas' },
+        ]
+      : [{ id: 'openai', label: 'Vertex', note: 'modelo integrado' }],
+    engine: key ? 'api' : 'integrado',
   });
 });
 
@@ -126,14 +215,7 @@ app.post('/api/chat', async (req: Request, res: ExpressResponse) => {
 
   try {
     if (!process.env.OPENAI_API_KEY) {
-      const prompt = incoming.at(-1)?.content ?? '';
-      const results = await webSearch(prompt);
-      const answer = results.length
-        ? `Encontrei isso para você:\n\n${results.map((r) => `- [${r.title}](${r.url}) — ${r.snippet}`).join('\n')}`
-        : 'Vertex está online. Configure o modelo de linguagem no servidor para respostas completas.';
-      sse(res, 'delta', { text: answer });
-      sse(res, 'done', { images: [] });
-      res.end();
+      await fallbackChat(res, incoming, personality, fullAccess, collectedImages);
       return;
     }
 

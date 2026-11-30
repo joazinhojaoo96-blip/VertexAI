@@ -4,6 +4,13 @@ Vertex é uma IA criada por Nexo. Voz, busca na web, geração de imagens, frame
 e ferramentas em modo de acesso total. Nenhuma chave é pedida dentro do app:
 tudo fica no servidor.
 
+## Interface
+
+Chat estilo ChatGPT: sidebar com histórico e busca de conversas, seletor de
+modelo, mensagens com copiar/editar/regenerar/ouvir, anexar imagens, modos
+"criar imagem" e "pesquisar na web", parar geração, sugestões iniciais e
+personalização completa.
+
 ## O que tem aqui
 
 - `src/` — interface React do app (chat, frames, voz, personalização)

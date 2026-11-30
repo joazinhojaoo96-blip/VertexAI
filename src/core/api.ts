@@ -19,6 +19,7 @@ export async function streamChat(
   messages: Pick<Message, 'role' | 'content'>[],
   settings: VertexSettings,
   handlers: StreamHandlers,
+  signal?: AbortSignal,
 ): Promise<void> {
   const response = await fetch(endpoint('/api/chat'), {
     method: 'POST',
@@ -28,6 +29,7 @@ export async function streamChat(
       fullAccess: settings.fullAccess,
       personality: settings.personality,
     }),
+    signal,
   });
 
   if (!response.ok || !response.body) {
@@ -68,7 +70,7 @@ export async function streamChat(
         if (event === 'done') handlers.onDone(Array.isArray(payload.images) ? payload.images : []);
         if (event === 'error') handlers.onError(String(payload.message ?? 'Erro no servidor'));
       } catch {
-        // bloco incompleto ou nao-json: ignorar
+        // bloco incompleto: ignora
       }
       boundary = buffer.indexOf('\n\n');
     }
@@ -108,6 +110,17 @@ export async function searchWeb(query: string): Promise<SearchSource[]> {
   return json.results ?? [];
 }
 
+export async function generateImage(prompt: string, size = '1024x1024'): Promise<string> {
+  const response = await fetch(endpoint('/api/image'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt, size }),
+  });
+  const json = await response.json();
+  if (!response.ok) throw new Error(json.error || 'Falha ao criar imagem');
+  return String(json.dataUrl ?? '');
+}
+
 export async function generateFrames(prompt: string, count: number): Promise<string[]> {
   const response = await fetch(endpoint('/api/frames'), {
     method: 'POST',
@@ -117,4 +130,16 @@ export async function generateFrames(prompt: string, count: number): Promise<str
   const json = await response.json();
   if (!response.ok) throw new Error(json.error || 'Falha nos frames');
   return (json.frames ?? []).map((frame: any) => frame.dataUrl);
+}
+
+export type ModelInfo = { id: string; label: string; note: string };
+
+export async function listModels(): Promise<{ models: ModelInfo[]; engine: string }> {
+  try {
+    const response = await fetch(endpoint('/api/models'));
+    if (!response.ok) throw new Error('models');
+    return await response.json();
+  } catch {
+    return { models: [{ id: 'openai', label: 'Vertex', note: 'modelo integrado' }], engine: 'integrado' };
+  }
 }
