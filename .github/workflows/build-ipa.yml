@@ -56,17 +56,43 @@ jobs:
             security import vertex.p12 -k vertex.keychain -P "$CERT_PASS" -T /usr/bin/codesign
             security set-key-partition-list -S apple-tool:,apple: -s -k vertex123 vertex.keychain
             mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
-            echo "$PROFILE" | base64 --decode > "$HOME/Library/MobileDevice/Provisioning Profiles/vertex.mobileprovision"
+            PROFILE_PATH="$HOME/Library/MobileDevice/Provisioning Profiles/vertex.mobileprovision"
+            echo "$PROFILE" | base64 --decode > "$PROFILE_PATH"
+            security cms -D -i "$PROFILE_PATH" > vertex-profile.plist
+            PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' vertex-profile.plist)
+            PROFILE_TEAM=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' vertex-profile.plist)
+            cat > ios/ExportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>development</string>
+            <key>teamID</key>
+            <string>$PROFILE_TEAM</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>$APP_ID</key>
+              <string>$PROFILE_NAME</string>
+            </dict>
+            <key>compileBitcode</key>
+            <false/>
+            <key>stripSwiftSymbols</key>
+            <true/>
+            <key>uploadSymbols</key>
+            <false/>
+          </dict>
+          </plist>
+          PLIST
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Archive signed IPA
         if: steps.signing.outputs.enabled == 'true'
-        env:
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          sed -i '' "s|<string>TEAM_ID</string>|<string>$TEAM_ID</string>|g" ios/ExportOptions.plist
           xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release \
             -archivePath build/Vertex.xcarchive -allowProvisioningUpdates archive
           xcodebuild -exportArchive -archivePath build/Vertex.xcarchive \
